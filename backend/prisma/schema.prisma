@@ -1,0 +1,310 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PASSENGER
+  ADMIN
+}
+
+enum CoachClass {
+  AC_1A
+  AC_2A
+  AC_3A
+  SL
+  CC
+}
+
+enum BerthType {
+  LOWER
+  MIDDLE
+  UPPER
+  SIDE_LOWER
+  SIDE_UPPER
+  CHAIR
+}
+
+enum TrainRunStatus {
+  SCHEDULED
+  CANCELLED
+}
+
+enum BookingStatus {
+  HELD
+  CONFIRMED
+  WAITLISTED
+  EXPIRED
+  CANCELLED
+  FAILED
+}
+
+enum AllocationStatus {
+  HELD
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentMode {
+  SUCCESS
+  FAIL
+  TIMEOUT
+}
+
+enum PaymentStatus {
+  INITIATED
+  SUCCESS
+  FAILED
+  TIMEOUT
+  REFUNDED
+}
+
+model User {
+  id              Int              @id @default(autoincrement())
+  name            String
+  email           String           @unique
+  passwordHash    String           @map("password_hash")
+  role            UserRole         @default(PASSENGER)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  bookings        Booking[]
+  idempotencyKeys IdempotencyKey[]
+
+  @@map("users")
+}
+
+model Station {
+  id         Int         @id @default(autoincrement())
+  code       String      @unique
+  name       String
+  city       String
+  routeStops RouteStop[]
+
+  @@map("stations")
+}
+
+model Train {
+  id           Int          @id @default(autoincrement())
+  trainNumber  String       @unique @map("train_number")
+  name         String
+  createdAt    DateTime     @default(now()) @map("created_at")
+  routeStops   RouteStop[]
+  trainCoaches TrainCoach[]
+  fares        TrainFare[]
+  trainRuns    TrainRun[]
+
+  @@map("trains")
+}
+
+model RouteStop {
+  id                 Int     @id @default(autoincrement())
+  trainId            Int     @map("train_id")
+  stationId          Int     @map("station_id")
+  stopOrder          Int     @map("stop_order")
+  arrivalOffsetMin   Int?    @map("arrival_offset_min")
+  departureOffsetMin Int?    @map("departure_offset_min")
+  dayOffset          Int     @default(0) @map("day_offset")
+  distanceKm         Int     @map("distance_km")
+
+  train   Train   @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@unique([trainId, stopOrder])
+  @@unique([trainId, stationId])
+  @@map("route_stops")
+}
+
+model CoachType {
+  id            Int                 @id @default(autoincrement())
+  code          String              @unique
+  coachClass    CoachClass          @map("coach_class")
+  totalSeats    Int                 @map("total_seats")
+  templateSeats CoachTemplateSeat[]
+  trainCoaches  TrainCoach[]
+
+  @@map("coach_types")
+}
+
+model CoachTemplateSeat {
+  id          Int       @id @default(autoincrement())
+  coachTypeId Int       @map("coach_type_id")
+  seatNumber  Int       @map("seat_number")
+  berthType   BerthType @map("berth_type")
+  bayNumber   Int       @map("bay_number")
+
+  coachType CoachType @relation(fields: [coachTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([coachTypeId, seatNumber])
+  @@map("coach_template_seats")
+}
+
+model TrainCoach {
+  id          Int    @id @default(autoincrement())
+  trainId     Int    @map("train_id")
+  coachCode   String @map("coach_code")
+  coachTypeId Int    @map("coach_type_id")
+  position    Int
+
+  train     Train     @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  coachType CoachType @relation(fields: [coachTypeId], references: [id])
+  seats     Seat[]
+
+  @@unique([trainId, coachCode])
+  @@unique([trainId, position])
+  @@map("train_coaches")
+}
+
+model Seat {
+  id           Int       @id @default(autoincrement())
+  trainCoachId Int       @map("train_coach_id")
+  seatNumber   Int       @map("seat_number")
+  berthType    BerthType @map("berth_type")
+  bayNumber    Int       @map("bay_number")
+
+  trainCoach        TrainCoach         @relation(fields: [trainCoachId], references: [id], onDelete: Cascade)
+  trainRunSeats     TrainRunSeat[]
+  bookingPassengers BookingPassenger[]
+  seatAllocations   SeatAllocation[]
+
+  @@unique([trainCoachId, seatNumber])
+  @@map("seats")
+}
+
+model TrainFare {
+  id         Int        @id @default(autoincrement())
+  trainId    Int        @map("train_id")
+  coachClass CoachClass @map("coach_class")
+  baseFare   Int        @map("base_fare")
+  perKmRate  Float      @map("per_km_rate")
+
+  train Train @relation(fields: [trainId], references: [id], onDelete: Cascade)
+
+  @@unique([trainId, coachClass])
+  @@map("train_fares")
+}
+
+model TrainRun {
+  id            Int            @id @default(autoincrement())
+  trainId       Int            @map("train_id")
+  departureDate DateTime       @map("departure_date") @db.Date
+  status        TrainRunStatus @default(SCHEDULED)
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  train           Train            @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  trainRunSeats   TrainRunSeat[]
+  bookings        Booking[]
+  seatAllocations SeatAllocation[]
+
+  @@unique([trainId, departureDate])
+  @@map("train_runs")
+}
+
+model TrainRunSeat {
+  id         Int @id @default(autoincrement())
+  trainRunId Int @map("train_run_id")
+  seatId     Int @map("seat_id")
+  version    Int @default(0)
+
+  trainRun TrainRun @relation(fields: [trainRunId], references: [id], onDelete: Cascade)
+  seat     Seat     @relation(fields: [seatId], references: [id], onDelete: Cascade)
+
+  @@unique([trainRunId, seatId])
+  @@index([trainRunId])
+  @@map("train_run_seats")
+}
+
+model Booking {
+  id             Int           @id @default(autoincrement())
+  pnr            String        @unique
+  userId         Int           @map("user_id")
+  trainRunId     Int           @map("train_run_id")
+  coachClass     CoachClass    @map("coach_class")
+  fromOrder      Int           @map("from_order")
+  toOrder        Int           @map("to_order")
+  status         BookingStatus @default(HELD)
+  isWaitlistHold Boolean       @default(false) @map("is_waitlist_hold")
+  wlPosition     Int?          @map("wl_position")
+  totalFare      Int           @map("total_fare")
+  expiresAt      DateTime?     @map("expires_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  user            User               @relation(fields: [userId], references: [id])
+  trainRun        TrainRun           @relation(fields: [trainRunId], references: [id])
+  passengers      BookingPassenger[]
+  seatAllocations SeatAllocation[]
+  payments        Payment[]
+
+  @@index([trainRunId, coachClass, status, wlPosition])
+  @@index([status, expiresAt])
+  @@index([userId])
+  @@map("bookings")
+}
+
+model BookingPassenger {
+  id        Int           @id @default(autoincrement())
+  bookingId Int           @map("booking_id")
+  name      String
+  age       Int
+  berthPref BerthType?    @map("berth_pref")
+  seatId    Int?          @map("seat_id")
+  status    BookingStatus @default(HELD)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  seat    Seat?   @relation(fields: [seatId], references: [id])
+
+  @@index([bookingId])
+  @@map("booking_passengers")
+}
+
+model SeatAllocation {
+  id         Int              @id @default(autoincrement())
+  trainRunId Int              @map("train_run_id")
+  seatId     Int              @map("seat_id")
+  segmentIdx Int              @map("segment_idx")
+  bookingId  Int              @map("booking_id")
+  status     AllocationStatus @default(HELD)
+  expiresAt  DateTime?        @map("expires_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  trainRun TrainRun @relation(fields: [trainRunId], references: [id], onDelete: Cascade)
+  seat     Seat     @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([trainRunId, segmentIdx, status])
+  @@index([bookingId])
+  @@map("seat_allocations")
+}
+
+model Payment {
+  id        Int           @id @default(autoincrement())
+  bookingId Int           @map("booking_id")
+  amount    Int
+  mode      PaymentMode
+  status    PaymentStatus
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("payments")
+}
+
+model IdempotencyKey {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  key          String
+  requestHash  String   @map("request_hash")
+  statusCode   Int      @map("status_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@map("idempotency_keys")
+}

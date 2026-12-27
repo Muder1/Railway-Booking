@@ -116,7 +116,7 @@ async function seedFixture(seatCount = 4) {
     body: { email: user.email, password: 'password123' },
   });
 
-  return { token: login.data.token, trainRunId: trainRun.id, seatCount };
+  return { token: login.data.token, trainId: train.id, trainRunId: trainRun.id, seatCount };
 }
 
 before(async () => {
@@ -407,5 +407,91 @@ describe('Railway-Booking Automated Evidence Suite', () => {
     assert.equal(wl1After.data.booking.status, 'WAITLISTED');
     assert.equal(wl2After.data.booking.status, 'CONFIRMED');
     assert.ok(wl2After.data.booking.passengers[0].seat, 'Promoted WL/2 must have a concrete seat assigned');
+  });
+
+  it('Proof 6: Authorization checks enforce 401 unauthenticated, 403 cross-user isolation, and admin RBAC', async () => {
+    const { token: user1Token, trainId, trainRunId } = await seedFixture(2);
+
+    const passwordHash = await bcrypt.hash('password123', 10);
+    await prisma.user.createMany({
+      data: [
+        { name: 'Second Passenger', email: 'other@rail.dev', passwordHash, role: 'PASSENGER' },
+        { name: 'Admin User', email: 'admin@rail.dev', passwordHash, role: 'ADMIN' },
+      ],
+    });
+
+    const user2Login = await api('/auth/login', {
+      method: 'POST',
+      body: { email: 'other@rail.dev', password: 'password123' },
+    });
+    const adminLogin = await api('/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@rail.dev', password: 'password123' },
+    });
+    const user2Token = user2Login.data.token;
+    const adminToken = adminLogin.data.token;
+
+    // 1. Unauthenticated requests -> 401
+    const unauthBookings = await api('/bookings');
+    assert.equal(unauthBookings.status, 401, 'GET /bookings without token must return 401');
+
+    const unauthAdmin = await api('/admin/bookings');
+    assert.equal(unauthAdmin.status, 401, 'GET /admin/bookings without token must return 401');
+
+    // 2. Passenger attempting Admin routes -> 403
+    const paxAdminList = await api('/admin/bookings', { token: user1Token });
+    assert.equal(paxAdminList.status, 403, 'Passenger must be blocked from GET /admin/bookings');
+
+    const paxSchedule = await api('/admin/train-runs', {
+      method: 'POST',
+      token: user1Token,
+      body: { trainId, departureDate: '2027-02-01' },
+    });
+    assert.equal(paxSchedule.status, 403, 'Passenger must be blocked from POST /admin/train-runs');
+
+    // 3. Cross-user isolation: User 2 cannot view, confirm, or cancel User 1's booking -> 403
+    const hold = await api('/bookings/hold', {
+      method: 'POST',
+      token: user1Token,
+      headers: { 'Idempotency-Key': 'auth-hold-1' },
+      body: {
+        trainRunId,
+        fromOrder: 1,
+        toOrder: 3,
+        coachClass: 'AC_3A',
+        passengers: [{ name: 'Owner Pax', age: 25 }],
+      },
+    });
+    assert.equal(hold.status, 201);
+    const { id: bookingId, pnr } = hold.data.booking;
+
+    const otherView = await api(`/bookings/${pnr}`, { token: user2Token });
+    assert.equal(otherView.status, 403, 'User 2 must not be able to view User 1 PNR');
+
+    const otherConfirm = await api(`/bookings/${bookingId}/confirm`, {
+      method: 'POST',
+      token: user2Token,
+      headers: { 'Idempotency-Key': 'auth-other-confirm' },
+      body: { paymentMode: 'SUCCESS' },
+    });
+    assert.equal(otherConfirm.status, 403, 'User 2 must not be able to confirm User 1 booking');
+
+    const otherCancel = await api(`/bookings/${bookingId}/cancel`, {
+      method: 'POST',
+      token: user2Token,
+      headers: { 'Idempotency-Key': 'auth-other-cancel' },
+    });
+    assert.equal(otherCancel.status, 403, 'User 2 must not be able to cancel User 1 booking');
+
+    // 4. Admin access -> 200
+    const adminBookings = await api('/admin/bookings', { token: adminToken });
+    assert.equal(adminBookings.status, 200, 'Admin must be allowed to inspect all bookings');
+    assert.ok(
+      adminBookings.data.bookings.some((b) => b.pnr === pnr),
+      'Admin audit list must include User 1 booking'
+    );
+
+    const adminViewPnr = await api(`/bookings/${pnr}`, { token: adminToken });
+    assert.equal(adminViewPnr.status, 200, 'Admin must be allowed to inspect any PNR');
   });
 });

@@ -128,4 +128,4 @@ Verifies:
 cd backend
 npm run benchmark
 ```
-Benchmarks `pessimistic`, `optimistic`, and `serializable` across 40 concurrent requests for 10 physical seats under both **High Contention (Full-Route)** and **Mixed Segment** workloads. See [`WRITEUP.md`](./WRITEUP.md) for architecture details and benchmark analysis.
+Benchmarks `pessimistic`, `optimistic`, and `serializable` across 40 concurrent requests for 10 physical seats under both **High Contention (Full-Route)** and **Mixed Segment** workloads. See [API.md](./API.md) for full endpoint documentation and [WRITEUP.md](./WRITEUP.md) for architecture & benchmark analysis.

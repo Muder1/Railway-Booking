@@ -43,7 +43,7 @@ Railway-Booking/
 │   │   ├── run-tests.js      # Isolated rail_test migration + test runner
 │   │   └── benchmark.js      # 3-strategy contention benchmark
 │   ├── tests/
-│   │   └── evidence.test.js  # 7-test automated correctness proof suite
+│   │   └── evidence.test.js  # 8-test automated correctness proof suite
 │   └── src/
 │       ├── app.js
 │       ├── server.js
@@ -64,6 +64,7 @@ Railway-Booking/
 From the repository root:
 ```powershell
 docker compose up -d
+docker compose exec postgres psql -U postgres -c "CREATE DATABASE rail_test;"
 ```
 Ensure both `rail_dev` and `rail_test` databases exist on `localhost:5433`.
 
@@ -111,7 +112,7 @@ Open `http://localhost:5173`.
 
 Both scripts automatically migrate and target the isolated `rail_test` database without modifying `rail_dev`.
 
-### Run Automated Evidence Suite (7 Invariant Proofs)
+### Run Automated Evidence Suite (8 Invariant Proofs)
 ```powershell
 cd backend
 npm run test:evidence

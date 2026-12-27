@@ -178,9 +178,7 @@ Looks up a booking by PNR. *(Restricted to the booking owner or an `ADMIN`.)*
 All errors return consistent JSON:
 ```json
 {
-  "error": {
-    "code": "HOLD_EXPIRED",
-    "message": "Booking hold has expired and seats were released"
-  }
+  "code": "HOLD_EXPIRED",
+  "message": "Booking hold has expired and seats were released"
 }
 ```

@@ -78,7 +78,7 @@ Executes the allocation transaction at `ISOLATION LEVEL SERIALIZABLE`. PostgreSQ
 
 ## 5. Automated Evidence Suite
 
-`npm run test:evidence` runs 7 end-to-end HTTP + PostgreSQL tests against an isolated `rail_test` database (`TRUNCATE ... RESTART IDENTITY CASCADE` between tests):
+`npm run test:evidence` runs 8 end-to-end HTTP + PostgreSQL tests against an isolated `rail_test` database (`TRUNCATE ... RESTART IDENTITY CASCADE` between tests):
 
 | # | Invariant Proven | Test Setup & Assertion | Result |
 |---|---|---|---|

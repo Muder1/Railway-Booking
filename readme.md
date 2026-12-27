@@ -64,7 +64,7 @@ Railway-Booking/
 From the repository root:
 ```powershell
 docker compose up -d
-docker compose exec postgres psql -U postgres -c "CREATE DATABASE rail_test;"
+docker compose exec postgres psql -U rail_user -d rail_dev -c "CREATE DATABASE rail_test;"
 ```
 Ensure both `rail_dev` and `rail_test` databases exist on `localhost:5433`.
 
